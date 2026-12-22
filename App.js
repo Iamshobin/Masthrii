@@ -2,15 +2,15 @@ import React, { useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import LoginScreen from './screens/LoginScreen';
-import DashboardScreen from './screens/DashboardScreen';
-import CreateProjectScreen from './screens/CreateProjectScreen';
-import SchedulePlanScreen from './screens/SchedulePlanScreen';
-import DailyProgressScreen from './screens/DailyProgressScreen';
-import QualityCheckScreen from './screens/QualityCheckScreen';
-import DelayRiskScreen from './screens/DelayRiskScreen';
-import ReportsScreen from './screens/ReportsScreen';
-import ProfileScreen from './screens/ProfileScreen';
+import LoginScreen from './src/screens/LoginScreen';
+import DashboardScreen from './src/screens/DashboardScreen';
+import CreateProjectScreen from './src/screens/CreateProjectScreen';
+import SchedulePlanScreen from './src/screens/SchedulePlanScreen';
+import DailyProgressScreen from './src/screens/DailyProgressScreen';
+import QualityCheckScreen from './src/screens/QualityCheckScreen';
+import DelayRiskScreen from './src/screens/DelayRiskScreen';
+import ReportsScreen from './src/screens/ReportsScreen';
+import ProfileScreen from './src/screens/ProfileScreen';
 
 const DEFAULT_PROJECT = {
   id: 'default-1',

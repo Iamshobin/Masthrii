@@ -52,6 +52,7 @@ const BASE_PROJECTS = [
 ];
 
 export default function DashboardScreen({
+  user,
   navigation,
   onNewProject,
   onCreateProject,
@@ -70,6 +71,23 @@ export default function DashboardScreen({
   const [activeTab, setActiveTab] = useState('Dashboard');
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+
+  const loggedInName = useMemo(() => {
+    const raw =
+      user?.name ||
+      user?.fullName ||
+      user?.displayName ||
+      user?.username ||
+      (user?.email ? user.email.split('@')[0] : '') ||
+      'there';
+
+    const cleaned = String(raw)
+      .replace(/[._-]+/g, ' ')
+      .trim();
+
+    if (!cleaned) return 'there';
+    return cleaned.split(/\s+/)[0].replace(/\b\w/g, (c) => c.toUpperCase());
+  }, [user]);
 
   const handleNewProjectPress = () => {
     if (typeof onNewProject === 'function') return onNewProject();
@@ -187,7 +205,7 @@ export default function DashboardScreen({
               <Ionicons name="person" size={24} color="#FFFFFF" />
             </TouchableOpacity>
             <View>
-              <Text style={styles.greeting}>Hi, Arjun</Text>
+              <Text style={styles.greeting}>Hi, {loggedInName}</Text>
               <Text style={styles.projectCount}>
                 {projects.length} active projects · Measthri
               </Text>

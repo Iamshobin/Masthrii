@@ -4,7 +4,6 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  TextInput,
   Image,
   StyleSheet,
   Alert,
@@ -15,6 +14,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import {
+  BottomNavBar,
+  FormInput,
+  PrimaryButton,
+  ScreenHeader,
+  SectionHeader,
+  SyncBanner,
+} from '../components';
 
 export default function DailyProgressScreen({
   project,
@@ -39,6 +46,7 @@ export default function DailyProgressScreen({
 
   const [modalVisible, setModalVisible] = useState(false);
   const [customTask, setCustomTask] = useState('');
+  const [taskError, setTaskError] = useState('');
   const [photos, setPhotos] = useState([]);
 
   const completedCount = useMemo(
@@ -63,7 +71,7 @@ export default function DailyProgressScreen({
 
   const addCustomTask = () => {
     if (!customTask.trim()) {
-      Alert.alert('Required', 'Please enter a task name.');
+      setTaskError('Please enter a task name.');
       return;
     }
 
@@ -75,6 +83,7 @@ export default function DailyProgressScreen({
 
     setTasks((previousTasks) => [...previousTasks, newTask]);
     setCustomTask('');
+    setTaskError('');
     setModalVisible(false);
   };
 
@@ -214,38 +223,15 @@ export default function DailyProgressScreen({
     }
   };
 
-  const NavItem = ({ name, icon, activeIcon }) => {
-    const active = name === 'Quality';
-
-    return (
-      <TouchableOpacity style={styles.navItem} onPress={() => handleTabSelection(name)}>
-        <Ionicons
-          name={active ? activeIcon : icon}
-          size={23}
-          color={active ? '#2864DF' : '#89929B'}
-        />
-        <Text style={[styles.navText, active && styles.activeNavText]}>{name}</Text>
-      </TouchableOpacity>
-    );
-  };
-
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <View style={styles.container}>
         {/* HEADER */}
-        <View style={styles.header}>
-          <TouchableOpacity style={styles.backButton} onPress={onDashboard}>
-            <Ionicons name="arrow-back" size={24} color="#424B54" />
-          </TouchableOpacity>
-
-          <View style={styles.headerContent}>
-            <Text style={styles.headerTitle}>Daily Progress Update</Text>
-            <Text style={styles.dateText}>Day 142 — Thursday, 06 August 2026</Text>
-            <Text style={styles.projectText}>{projectName}</Text>
-          </View>
-
-          <View style={styles.headerRight} />
-        </View>
+        <ScreenHeader
+          title="Daily Progress Update"
+          subtitle={`Day 142 · ${projectName}`}
+          onBack={onDashboard}
+        />
 
         {/* MAIN CONTENT */}
         <ScrollView
@@ -253,6 +239,8 @@ export default function DailyProgressScreen({
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
+          <Text style={styles.dateText}>Thursday, 06 August 2026</Text>
+
           {/* PROGRESS CHECKLIST */}
           <View style={styles.checklistCard}>
             <View style={styles.cardHeaderRow}>
@@ -285,7 +273,10 @@ export default function DailyProgressScreen({
 
             <TouchableOpacity
               style={styles.addTaskButton}
-              onPress={() => setModalVisible(true)}
+              onPress={() => {
+                setTaskError('');
+                setModalVisible(true);
+              }}
             >
               <Ionicons name="add" size={21} color="#555E66" />
               <Text style={styles.addTaskText}>Add Custom Task</Text>
@@ -293,10 +284,12 @@ export default function DailyProgressScreen({
           </View>
 
           {/* SITE PHOTOS */}
-          <View style={styles.photoHeadingRow}>
-            <Text style={styles.photoHeading}>Attach Site Photos</Text>
-            <Text style={styles.photoLimitText}>{photos.length}/5</Text>
-          </View>
+          <SectionHeader
+            title="Attach Site Photos"
+            actionLabel={`${photos.length}/5`}
+            onActionPress={photos.length < 5 ? handleAddPhoto : undefined}
+            style={styles.photoHeadingRow}
+          />
 
           <View style={styles.photoContainer}>
             {photos.map((uri, index) => (
@@ -334,36 +327,24 @@ export default function DailyProgressScreen({
           </View>
 
           {/* AI VISUAL INSPECTION NOTE */}
-          <View style={styles.aiNote}>
-            <Ionicons name="scan-outline" size={22} color="#2864DF" />
-            <Text style={styles.aiNoteText}>
-              Photos will be scanned automatically for visual quality inspection. Tap a photo to
-              inspect now.
-            </Text>
-          </View>
+          <SyncBanner
+            icon="scan-outline"
+            message="Photos will be scanned automatically for visual quality inspection. Tap a photo to inspect now."
+          />
 
           {/* SUBMIT BUTTON */}
-          <TouchableOpacity
-            style={styles.submitButton}
+          <PrimaryButton
+            title="SUBMIT DAILY LOG"
             onPress={submitDailyLog}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.submitButtonText}>SUBMIT DAILY LOG</Text>
-          </TouchableOpacity>
+            style={styles.submitButton}
+          />
         </ScrollView>
 
         {/* BOTTOM NAVIGATION */}
-        <View style={styles.bottomNavigation}>
-          <NavItem name="Dashboard" icon="grid-outline" activeIcon="grid" />
-          <NavItem name="Schedule" icon="calendar-outline" activeIcon="calendar" />
-          <NavItem
-            name="Quality"
-            icon="shield-checkmark-outline"
-            activeIcon="shield-checkmark"
-          />
-          <NavItem name="Reports" icon="document-text-outline" activeIcon="document-text" />
-          <NavItem name="Profile" icon="person-outline" activeIcon="person" />
-        </View>
+        <BottomNavBar
+          activeTab="Quality"
+          onTabPress={handleTabSelection}
+        />
 
         {/* CUSTOM TASK MODAL */}
         <Modal
@@ -379,15 +360,18 @@ export default function DailyProgressScreen({
             <View style={styles.modalCard}>
               <Text style={styles.modalTitle}>Add Custom Task</Text>
 
-              <TextInput
-                style={styles.taskInput}
+              <FormInput
                 placeholder="Enter task name"
-                placeholderTextColor="#9299A1"
                 value={customTask}
-                onChangeText={setCustomTask}
+                onChangeText={(text) => {
+                  setCustomTask(text);
+                  if (taskError) setTaskError('');
+                }}
+                error={taskError}
                 returnKeyType="done"
                 onSubmitEditing={addCustomTask}
                 autoFocus
+                style={{ marginBottom: 4 }}
               />
 
               <View style={styles.modalButtons}>
@@ -395,6 +379,7 @@ export default function DailyProgressScreen({
                   style={styles.cancelButton}
                   onPress={() => {
                     setCustomTask('');
+                    setTaskError('');
                     setModalVisible(false);
                   }}
                 >
@@ -416,23 +401,9 @@ export default function DailyProgressScreen({
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#F4F8FB' },
   container: { flex: 1, backgroundColor: '#F4F8FB' },
-  header: {
-    height: 116,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 13,
-    borderBottomWidth: 1,
-    borderBottomColor: '#DFE4E8',
-  },
-  backButton: { width: 35, alignItems: 'flex-start' },
-  headerContent: { flex: 1, alignItems: 'center' },
-  headerTitle: { fontSize: 21, fontWeight: '700', color: '#171B20', textAlign: 'center' },
-  dateText: { fontSize: 15, color: '#555E66', marginTop: 5 },
-  projectText: { fontSize: 15, color: '#555E66', marginTop: 7 },
-  headerRight: { width: 35 },
   scrollView: { flex: 1 },
-  scrollContent: { paddingHorizontal: 17, paddingTop: 23, paddingBottom: 20 },
+  scrollContent: { paddingHorizontal: 17, paddingTop: 16, paddingBottom: 24 },
+  dateText: { fontSize: 13, fontWeight: '600', color: '#555E66', marginBottom: 12 },
   checklistCard: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
@@ -477,15 +448,10 @@ const styles = StyleSheet.create({
   addTaskButton: { flexDirection: 'row', alignItems: 'center', marginTop: 9, paddingVertical: 4 },
   addTaskText: { fontSize: 14, color: '#555E66', marginLeft: 5 },
   photoHeadingRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    marginTop: 28,
-    marginBottom: 17,
+    marginTop: 26,
+    marginBottom: 14,
   },
-  photoHeading: { fontSize: 18, fontWeight: '700', color: '#171B20' },
-  photoLimitText: { fontSize: 13, fontWeight: '600', color: '#626A73' },
-  photoContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  photoContainer: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginBottom: 20 },
   photoWrapper: { width: '30%', aspectRatio: 1, position: 'relative' },
   sitePhoto: { width: '100%', height: '100%', borderRadius: 11 },
   photoCheck: { position: 'absolute', top: 6, right: 5, backgroundColor: '#FFFFFF', borderRadius: 20 },
@@ -518,30 +484,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   addPhotoText: { fontSize: 13, color: '#555E66', marginTop: 3 },
-  aiNote: { flexDirection: 'row', alignItems: 'center', marginTop: 22, gap: 10 },
-  aiNoteText: { flex: 1, fontSize: 14, lineHeight: 21, color: '#414A53' },
   submitButton: {
     height: 52,
-    backgroundColor: '#2864DF',
     borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 20,
-    elevation: 3,
+    marginTop: 4,
   },
-  submitButtonText: { fontSize: 16, fontWeight: '700', color: '#FFFFFF' },
-  bottomNavigation: {
-    height: 63,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#DFE4E8',
-  },
-  navItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  navText: { fontSize: 11, color: '#68717A' },
-  activeNavText: { color: '#2864DF', fontWeight: '600' },
   modalBackground: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.45)',
@@ -551,16 +498,7 @@ const styles = StyleSheet.create({
   },
   modalCard: { width: '100%', backgroundColor: '#FFFFFF', padding: 22, borderRadius: 13 },
   modalTitle: { fontSize: 19, fontWeight: '700', color: '#171B20', marginBottom: 17 },
-  taskInput: {
-    height: 48,
-    borderWidth: 1,
-    borderColor: '#C8CED4',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 15,
-    color: '#171B20',
-  },
-  modalButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12, marginTop: 20 },
+  modalButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 12, marginTop: 16 },
   cancelButton: { padding: 11 },
   cancelText: { fontSize: 14, color: '#555E66' },
   saveTaskButton: {

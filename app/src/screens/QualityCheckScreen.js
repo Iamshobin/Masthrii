@@ -10,6 +10,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import {
+  BottomNavBar,
+  PrimaryButton,
+  ScreenHeader,
+  SectionHeader,
+  StatusBadge,
+} from '../components';
 
 const DEFAULT_PHOTO =
   'https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=900&q=80';
@@ -117,23 +124,26 @@ export default function QualityCheckScreen({
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={22} color="#111827" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>AI Quality Inspection</Text>
-        <View style={styles.headerSpacer} />
-      </View>
+      <ScreenHeader
+        title="AI Quality Inspection"
+        subtitle={`${projectName} — ${panelLabel}`}
+        onBack={handleBack}
+        rightIcon="refresh-outline"
+        onRightPress={handleReinspect}
+      />
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.contextTitle}>
-          {projectName} — {panelLabel}
-        </Text>
-
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Photo + Bounding Box Overlay */}
         <View style={styles.photoCard}>
           <View style={styles.photoBox}>
-            <Image source={{ uri: photoUri }} style={styles.photo} resizeMode="cover" />
+            <Image
+              source={{ uri: photoUri }}
+              style={styles.photo}
+              resizeMode="cover"
+            />
             <View
               style={[
                 styles.crackBox,
@@ -144,7 +154,12 @@ export default function QualityCheckScreen({
                 },
               ]}
             >
-              <View style={[styles.crackBadge, { backgroundColor: selectedIssue.color }]}>
+              <View
+                style={[
+                  styles.crackBadge,
+                  { backgroundColor: selectedIssue.color },
+                ]}
+              >
                 <Text style={styles.crackBadgeText} numberOfLines={1}>
                   {selectedIssue.severity} [{confidence}%]
                 </Text>
@@ -153,12 +168,18 @@ export default function QualityCheckScreen({
           </View>
           <View style={styles.enginePill}>
             <Ionicons name="eye-outline" size={14} color="#374151" />
-            <Text style={styles.engineText}>Detected via Computer Vision Engine</Text>
+            <Text style={styles.engineText}>
+              Detected via Computer Vision Engine
+            </Text>
           </View>
         </View>
 
         {/* Detected Issues */}
-        <Text style={styles.sectionTitle}>Detected Issues</Text>
+        <SectionHeader
+          title="Detected Issues"
+          actionLabel={`${issues.length} found`}
+          style={styles.sectionSpacing}
+        />
         {issues.map((issue) => {
           const isSelected = issue.id === selectedIssue.id;
           return (
@@ -170,14 +191,16 @@ export default function QualityCheckScreen({
             >
               <View style={styles.issueLeft}>
                 <View style={styles.issueRow}>
-                  <View style={[styles.sevPill, { backgroundColor: issue.bg }]}>
-                    <Text style={[styles.sevText, { color: issue.color }]}>
-                      [{issue.severity}]
-                    </Text>
-                  </View>
+                  <StatusBadge
+                    status={`[${issue.severity}]`}
+                    color={issue.color}
+                    background={issue.bg}
+                  />
                   <Text style={styles.issueTitle}>{issue.title}</Text>
                 </View>
-                {issue.detail ? <Text style={styles.issueDetail}>{issue.detail}</Text> : null}
+                {issue.detail ? (
+                  <Text style={styles.issueDetail}>{issue.detail}</Text>
+                ) : null}
               </View>
               <View style={[styles.dot, { backgroundColor: issue.color }]} />
             </TouchableOpacity>
@@ -185,52 +208,24 @@ export default function QualityCheckScreen({
         })}
 
         {/* Primary Action */}
-        <TouchableOpacity
-          style={[styles.flagBtn, flagged && styles.flagBtnDone]}
+        <PrimaryButton
+          title={flagged ? 'FLAGGED FOR REVIEW' : 'FLAG FOR REVIEW'}
+          icon={flagged ? 'checkmark-circle' : 'warning'}
+          variant={flagged ? 'primary' : 'danger'}
           onPress={handleFlagForReview}
-          activeOpacity={0.85}
-        >
-          <Ionicons
-            name={flagged ? 'checkmark-circle' : 'warning'}
-            size={18}
-            color="#FFFFFF"
-          />
-          <Text style={styles.flagBtnText}>
-            {flagged ? 'FLAGGED FOR REVIEW' : 'FLAG FOR REVIEW'}
-          </Text>
-        </TouchableOpacity>
+          style={[styles.flagBtn, flagged && styles.flagBtnDone]}
+        />
 
-        <TouchableOpacity style={styles.reinspectBtn} onPress={handleReinspect}>
-          <Text style={styles.reinspectText}>Re-inspect Photo</Text>
-        </TouchableOpacity>
+        <PrimaryButton
+          title="Re-inspect Photo"
+          variant="outline"
+          onPress={handleReinspect}
+          style={styles.reinspectBtn}
+        />
       </ScrollView>
 
       {onTabPress && (
-        <View style={styles.bottomNavigation}>
-          {[
-            { name: 'Dashboard', icon: 'grid-outline', activeIcon: 'grid' },
-            { name: 'Schedule', icon: 'calendar-outline', activeIcon: 'calendar' },
-            { name: 'Quality', icon: 'shield-checkmark-outline', activeIcon: 'shield-checkmark' },
-            { name: 'Reports', icon: 'stats-chart-outline', activeIcon: 'stats-chart' },
-            { name: 'Profile', icon: 'person-outline', activeIcon: 'person' },
-          ].map((item) => {
-            const active = item.name === 'Quality';
-            return (
-              <TouchableOpacity
-                key={item.name}
-                style={styles.navItem}
-                onPress={() => onTabPress(item.name)}
-              >
-                <Ionicons
-                  name={active ? item.activeIcon : item.icon}
-                  size={23}
-                  color={active ? '#2864DF' : '#68717A'}
-                />
-                <Text style={[styles.navText, active && styles.activeNavText]}>{item.name}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        <BottomNavBar activeTab="Quality" onTabPress={onTabPress} />
       )}
     </SafeAreaView>
   );
@@ -238,21 +233,7 @@ export default function QualityCheckScreen({
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#F8FAFC' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
-  },
-  backBtn: { width: 32, height: 32, justifyContent: 'center' },
-  headerTitle: { fontSize: 17, fontWeight: '700', color: '#111827' },
-  headerSpacer: { width: 32 },
   content: { padding: 16, paddingBottom: 32 },
-  contextTitle: { fontSize: 15, fontWeight: '700', color: '#111827', marginBottom: 12 },
   photoCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
@@ -261,7 +242,12 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
     marginBottom: 18,
   },
-  photoBox: { height: 195, borderRadius: 10, overflow: 'hidden', position: 'relative' },
+  photoBox: {
+    height: 195,
+    borderRadius: 10,
+    overflow: 'hidden',
+    position: 'relative',
+  },
   photo: { width: '100%', height: '100%' },
   crackBox: {
     position: 'absolute',
@@ -288,7 +274,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   engineText: { fontSize: 12, color: '#334155', fontWeight: '500' },
-  sectionTitle: { fontSize: 15, fontWeight: '700', color: '#111827', marginBottom: 10 },
+  sectionSpacing: { marginBottom: 10 },
   issueCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
@@ -305,36 +291,29 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFF',
   },
   issueLeft: { flex: 1, paddingRight: 10 },
-  issueRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  sevPill: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6 },
-  sevText: { fontSize: 12, fontWeight: '700' },
-  issueTitle: { fontSize: 13, fontWeight: '600', color: '#111827', flexShrink: 1 },
+  issueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  issueTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#111827',
+    flexShrink: 1,
+  },
   issueDetail: { fontSize: 12, color: '#64748B', marginTop: 4 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   flagBtn: {
     marginTop: 8,
-    backgroundColor: '#EF4444',
+    height: 48,
     borderRadius: 10,
-    paddingVertical: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
   },
   flagBtnDone: { backgroundColor: '#15803D' },
-  flagBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14, letterSpacing: 0.4 },
-  reinspectBtn: { marginTop: 12, alignItems: 'center', paddingVertical: 6 },
-  reinspectText: { color: '#2563EB', fontWeight: '600', fontSize: 14 },
-  bottomNavigation: {
-    height: 68,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#E0E3E7',
+  reinspectBtn: {
+    marginTop: 10,
+    height: 46,
+    borderRadius: 10,
   },
-  navItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  navText: { fontSize: 11, color: '#68717A' },
-  activeNavText: { color: '#2864DF', fontWeight: '600' },
 });

@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
@@ -12,37 +11,49 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { ConfirmDialog, FormInput, PrimaryButton } from '../components';
 
 export default function LoginScreen({ onLogin }) {
   const [role, setRole] = useState('Site Engineer');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [emailError, setEmailError] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [forgotDialogVisible, setForgotDialogVisible] = useState(false);
 
   const handleLogin = () => {
     const cleanEmail = email.trim();
     const cleanPassword = password.trim();
 
+    let valid = true;
     if (!cleanEmail) {
-      Alert.alert('Required', 'Please enter your Email or Employee ID.');
-      return;
+      setEmailError('Please enter your Email or Employee ID.');
+      valid = false;
+    } else {
+      setEmailError('');
     }
 
     if (!cleanPassword) {
-      Alert.alert('Required', 'Please enter your password.');
-      return;
+      setPasswordError('Please enter your password.');
+      valid = false;
+    } else {
+      setPasswordError('');
     }
+
+    if (!valid) return;
+
+    const derivedName = cleanEmail.includes('@')
+      ? cleanEmail.split('@')[0].replace(/[._-]+/g, ' ')
+      : cleanEmail;
 
     if (onLogin) {
-      onLogin({ role, email: cleanEmail });
+      onLogin({
+        role,
+        email: cleanEmail,
+        name: derivedName,
+      });
     }
-  };
-
-  const handleForgotPassword = () => {
-    Alert.alert(
-      'Forgot Password',
-      'Please contact your administrator to reset your password.'
-    );
   };
 
   const handleGoogleLogin = () => {
@@ -116,34 +127,38 @@ export default function LoginScreen({ onLogin }) {
             </View>
 
             {/* EMAIL */}
-            <View style={styles.inputSection}>
-              <Text style={styles.label}>Email / Employee ID</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="engineer@measthri.com"
-                placeholderTextColor="#858B93"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            </View>
+            <FormInput
+              label="Email / Employee ID"
+              placeholder="engineer@measthri.com"
+              value={email}
+              onChangeText={(text) => {
+                setEmail(text);
+                if (emailError) setEmailError('');
+              }}
+              error={emailError}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              inputStyle={styles.inputText}
+            />
 
             {/* PASSWORD */}
-            <View style={styles.inputSection}>
-              <Text style={styles.label}>Password</Text>
-              <View style={styles.passwordContainer}>
-                <TextInput
-                  style={styles.passwordInput}
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry={!showPassword}
-                  autoCapitalize="none"
-                />
+            <FormInput
+              label="Password"
+              placeholder="Enter your password"
+              value={password}
+              onChangeText={(text) => {
+                setPassword(text);
+                if (passwordError) setPasswordError('');
+              }}
+              error={passwordError}
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+              inputStyle={styles.inputText}
+              rightElement={
                 <TouchableOpacity
                   style={styles.eyeButton}
-                  onPress={() => setShowPassword(!showPassword)}
+                  onPress={() => setShowPassword((prev) => !prev)}
                 >
                   <Ionicons
                     name={showPassword ? 'eye-outline' : 'eye-off-outline'}
@@ -151,22 +166,23 @@ export default function LoginScreen({ onLogin }) {
                     color="#7C858B"
                   />
                 </TouchableOpacity>
-              </View>
-            </View>
+              }
+            />
 
             {/* FORGOT PASSWORD */}
-            <TouchableOpacity style={styles.forgotButton} onPress={handleForgotPassword}>
+            <TouchableOpacity
+              style={styles.forgotButton}
+              onPress={() => setForgotDialogVisible(true)}
+            >
               <Text style={styles.forgotText}>Forgot password?</Text>
             </TouchableOpacity>
 
             {/* LOGIN */}
-            <TouchableOpacity
-              style={styles.loginButton}
+            <PrimaryButton
+              title="LOG IN"
               onPress={handleLogin}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.loginButtonText}>LOG IN</Text>
-            </TouchableOpacity>
+              style={styles.loginButton}
+            />
 
             {/* DIVIDER */}
             <View style={styles.dividerContainer}>
@@ -197,6 +213,16 @@ export default function LoginScreen({ onLogin }) {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <ConfirmDialog
+        visible={forgotDialogVisible}
+        title="Forgot Password"
+        message="Please contact your administrator to reset your password."
+        confirmText="OK"
+        cancelText="Close"
+        onCancel={() => setForgotDialogVisible(false)}
+        onConfirm={() => setForgotDialogVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -265,37 +291,11 @@ const styles = StyleSheet.create({
   },
   roleText: { fontSize: 14, color: '#60666D' },
   activeRoleText: { color: '#17202A', fontWeight: '600' },
-  inputSection: { marginBottom: 17 },
-  label: { fontSize: 14, fontWeight: '500', color: '#171B20', marginBottom: 7 },
-  input: {
-    height: 44,
-    borderWidth: 1,
-    borderColor: '#C9CDD1',
-    borderRadius: 9,
-    paddingHorizontal: 13,
-    fontSize: 14,
-    color: '#20252B',
-  },
-  passwordContainer: {
-    height: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#C9CDD1',
-    borderRadius: 9,
-  },
-  passwordInput: { flex: 1, height: '100%', paddingHorizontal: 13, fontSize: 14, color: '#20252B' },
-  eyeButton: { width: 43, height: '100%', alignItems: 'center', justifyContent: 'center' },
-  forgotButton: { alignSelf: 'flex-end', marginBottom: 26 },
+  inputText: { fontSize: 14, color: '#20252B', paddingVertical: 0 },
+  eyeButton: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },
+  forgotButton: { alignSelf: 'flex-end', marginTop: -4, marginBottom: 26 },
   forgotText: { color: '#245B9D', fontSize: 14, fontWeight: '500' },
-  loginButton: {
-    height: 44,
-    backgroundColor: '#2864DF',
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loginButtonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
+  loginButton: { height: 44, borderRadius: 9 },
   dividerContainer: {
     flexDirection: 'row',
     alignItems: 'center',

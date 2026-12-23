@@ -9,6 +9,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import {
+  BottomNavBar,
+  PrimaryButton,
+  ProgressBar,
+  ScreenHeader,
+  SectionHeader,
+  StatusBadge,
+} from '../components';
 
 const FACTORS = [
   { id: 'rain', label: 'Heavy rainfall forecast (7 days)', pct: 75, icon: 'rainy' },
@@ -73,7 +81,10 @@ export default function DelayRiskScreen({
   );
 
   const effectiveRecovery = Math.min(BASELINE_SLIP_DAYS, totalRecovery);
-  const remainingSlip = Math.max(0, Number((BASELINE_SLIP_DAYS - totalRecovery).toFixed(1)));
+  const remainingSlip = Math.max(
+    0,
+    Number((BASELINE_SLIP_DAYS - totalRecovery).toFixed(1))
+  );
 
   const handleBack = () => {
     if (onBack) {
@@ -87,7 +98,10 @@ export default function DelayRiskScreen({
 
   const handleApply = () => {
     if (selectedActions.length === 0) {
-      Alert.alert('Select an Action', 'Choose at least one recovery recommendation to apply.');
+      Alert.alert(
+        'Select an Action',
+        'Choose at least one recovery recommendation to apply.'
+      );
       return;
     }
 
@@ -117,18 +131,16 @@ export default function DelayRiskScreen({
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <View style={styles.header}>
-        <TouchableOpacity onPress={handleBack} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={24} color="#111827" />
-        </TouchableOpacity>
-        <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle}>Delay Prediction & Recovery</Text>
-          <Text style={styles.headerSub}>{projectName}</Text>
-        </View>
-        <View style={styles.headerSpacer} />
-      </View>
+      <ScreenHeader
+        title="Delay Prediction & Recovery"
+        subtitle={projectName}
+        onBack={handleBack}
+      />
 
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Risk Banner */}
         <View style={styles.alertCard}>
           <View style={styles.alertTop}>
@@ -138,18 +150,26 @@ export default function DelayRiskScreen({
             </Text>
           </View>
           <Text style={styles.alertSub}>
-            Estimated slip: 12–16 days vs. baseline plan · Post-action est.: {remainingSlip}d
+            Estimated slip: 12–16 days vs. baseline plan · Post-action est.:{' '}
+            {remainingSlip}d
           </Text>
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>AI Risk Assessment</Text>
+          <View style={styles.badgeWrap}>
+            <StatusBadge
+              status="AI Risk Assessment"
+              color="#DC2626"
+              background="#FEE2E2"
+            />
           </View>
         </View>
 
         {/* Contributing Factors */}
-        <Text style={styles.sectionTitle}>Contributing Factors</Text>
+        <SectionHeader title="Contributing Factors" style={styles.sectionSpacing} />
         <View style={styles.card}>
           {FACTORS.map((f, idx) => (
-            <View key={f.id} style={[styles.factorRow, idx > 0 && styles.factorBorder]}>
+            <View
+              key={f.id}
+              style={[styles.factorRow, idx > 0 && styles.factorBorder]}
+            >
               <View style={styles.factorHeader}>
                 <View style={styles.factorLeft}>
                   <Ionicons name={f.icon} size={16} color="#475569" />
@@ -157,20 +177,25 @@ export default function DelayRiskScreen({
                 </View>
                 <Text style={styles.factorPct}>{f.pct}%</Text>
               </View>
-              <View style={styles.track}>
-                <View style={[styles.fill, { width: `${f.pct}%` }]} />
+              <View style={styles.barWrap}>
+                <ProgressBar
+                  progress={f.pct}
+                  color="#F97316"
+                  trackColor="#E2E8F0"
+                  height={8}
+                />
               </View>
             </View>
           ))}
         </View>
 
         {/* AI Recommended Actions */}
-        <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>AI Recommended Actions</Text>
-          <Text style={styles.recoverySummary}>
-            {selectedActions.length} selected · -{effectiveRecovery.toFixed(1)}d
-          </Text>
-        </View>
+        <SectionHeader
+          title="AI Recommended Actions"
+          actionLabel={`${selectedActions.length} selected · -${effectiveRecovery.toFixed(1)}d`}
+          onActionPress={handleApply}
+          style={styles.sectionSpacing}
+        />
 
         {actions.map((item) => (
           <TouchableOpacity
@@ -179,8 +204,12 @@ export default function DelayRiskScreen({
             onPress={() => toggleAction(item.id)}
             activeOpacity={0.8}
           >
-            <View style={[styles.checkbox, item.selected && styles.checkboxChecked]}>
-              {item.selected && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
+            <View
+              style={[styles.checkbox, item.selected && styles.checkboxChecked]}
+            >
+              {item.selected && (
+                <Ionicons name="checkmark" size={14} color="#FFFFFF" />
+              )}
             </View>
             <View style={styles.actionTextWrap}>
               <Text style={styles.actionTitle}>{item.title}</Text>
@@ -189,46 +218,20 @@ export default function DelayRiskScreen({
           </TouchableOpacity>
         ))}
 
-        <TouchableOpacity
-          style={[styles.applyBtn, applied && styles.applyBtnDone]}
+        <PrimaryButton
+          title={
+            applied ? 'RECOMMENDATIONS APPLIED' : 'APPLY RECOMMENDATIONS'
+          }
           onPress={handleApply}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.applyBtnText}>
-            {applied ? 'RECOMMENDATIONS APPLIED' : 'APPLY RECOMMENDATIONS'}
-          </Text>
-        </TouchableOpacity>
+          style={[styles.applyBtn, applied && styles.applyBtnDone]}
+        />
         <Text style={styles.footerNote}>
           This will update schedule baseline and notify procurement & site team.
         </Text>
       </ScrollView>
 
       {onTabPress && (
-        <View style={styles.bottomNavigation}>
-          {[
-            { name: 'Dashboard', icon: 'grid-outline', activeIcon: 'grid' },
-            { name: 'Schedule', icon: 'calendar-outline', activeIcon: 'calendar' },
-            { name: 'Quality', icon: 'shield-checkmark-outline', activeIcon: 'shield-checkmark' },
-            { name: 'Reports', icon: 'stats-chart-outline', activeIcon: 'stats-chart' },
-            { name: 'Profile', icon: 'person-outline', activeIcon: 'person' },
-          ].map((item) => {
-            const active = item.name === 'Schedule';
-            return (
-              <TouchableOpacity
-                key={item.name}
-                style={styles.navItem}
-                onPress={() => onTabPress(item.name)}
-              >
-                <Ionicons
-                  name={active ? item.activeIcon : item.icon}
-                  size={23}
-                  color={active ? '#2864DF' : '#68717A'}
-                />
-                <Text style={[styles.navText, active && styles.activeNavText]}>{item.name}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+        <BottomNavBar activeTab="Schedule" onTabPress={onTabPress} />
       )}
     </SafeAreaView>
   );
@@ -236,21 +239,6 @@ export default function DelayRiskScreen({
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#F8FAFC' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
-  },
-  backBtn: { width: 32, height: 32, justifyContent: 'center', alignItems: 'center' },
-  headerCenter: { alignItems: 'center' },
-  headerTitle: { fontSize: 16, fontWeight: '700', color: '#111827' },
-  headerSub: { fontSize: 12, color: '#64748B', marginTop: 1 },
-  headerSpacer: { width: 32 },
   content: { padding: 16, paddingBottom: 32 },
   alertCard: {
     backgroundColor: '#FEF2F2',
@@ -265,23 +253,8 @@ const styles = StyleSheet.create({
   alertTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   alertTitle: { fontSize: 15, fontWeight: '700', color: '#B91C1C' },
   alertSub: { fontSize: 13, color: '#374151', marginTop: 4 },
-  badge: {
-    alignSelf: 'flex-start',
-    marginTop: 8,
-    backgroundColor: '#FEE2E2',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-  },
-  badgeText: { fontSize: 11, fontWeight: '700', color: '#DC2626' },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  sectionTitle: { fontSize: 15, fontWeight: '700', color: '#111827' },
-  recoverySummary: { fontSize: 12, fontWeight: '700', color: '#15803D' },
+  badgeWrap: { alignSelf: 'flex-start', marginTop: 8 },
+  sectionSpacing: { marginBottom: 10 },
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
@@ -291,19 +264,26 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   factorRow: { paddingVertical: 8 },
-  factorBorder: { borderTopWidth: 1, borderTopColor: '#F1F5F9', marginTop: 6, paddingTop: 12 },
-  factorHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  factorLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
-  factorLabel: { fontSize: 13, fontWeight: '600', color: '#111827', flexShrink: 1 },
-  factorPct: { fontSize: 13, fontWeight: '700', color: '#EA580C' },
-  track: {
-    height: 8,
-    backgroundColor: '#E2E8F0',
-    borderRadius: 999,
-    marginTop: 8,
-    overflow: 'hidden',
+  factorBorder: {
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    marginTop: 6,
+    paddingTop: 12,
   },
-  fill: { height: '100%', backgroundColor: '#F97316', borderRadius: 999 },
+  factorHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  factorLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  factorLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#111827',
+    flexShrink: 1,
+  },
+  factorPct: { fontSize: 13, fontWeight: '700', color: '#EA580C' },
+  barWrap: { marginTop: 8 },
   actionCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
@@ -331,24 +311,14 @@ const styles = StyleSheet.create({
   actionImpact: { fontSize: 12, color: '#64748B', marginTop: 2 },
   applyBtn: {
     marginTop: 10,
-    backgroundColor: '#2563EB',
     borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
+    height: 48,
   },
   applyBtnDone: { backgroundColor: '#15803D' },
-  applyBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14, letterSpacing: 0.4 },
-  footerNote: { fontSize: 12, color: '#64748B', textAlign: 'center', marginTop: 8 },
-  bottomNavigation: {
-    height: 68,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#E0E3E7',
+  footerNote: {
+    fontSize: 12,
+    color: '#64748B',
+    textAlign: 'center',
+    marginTop: 8,
   },
-  navItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  navText: { fontSize: 11, color: '#68717A' },
-  activeNavText: { color: '#2864DF', fontWeight: '600' },
 });

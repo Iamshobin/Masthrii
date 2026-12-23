@@ -3,12 +3,20 @@ import {
   View,
   Text,
   ScrollView,
-  TouchableOpacity,
   StyleSheet,
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import {
+  BottomNavBar,
+  ConfirmDialog,
+  PrimaryButton,
+  ProgressBar,
+  ScreenHeader,
+  SectionHeader,
+  SyncBanner,
+} from '../components';
 
 const BASE_STAGES = [
   { name: 'Foundation', start: 0, duration: 17, status: 'Completed', color: '#36A875' },
@@ -37,6 +45,8 @@ export default function SchedulePlanScreen({
   lastRecovery = null,
 }) {
   const [locked, setLocked] = useState(false);
+  const [lockDialogVisible, setLockDialogVisible] = useState(false);
+  const [lockedAdjustDialogVisible, setLockedAdjustDialogVisible] = useState(false);
 
   const projectName = project?.projectName || 'Riverside Apartments';
   const projectMonths = Number(project?.months || project?.monthsNum) || 12;
@@ -63,20 +73,7 @@ export default function SchedulePlanScreen({
 
   const handleAdjustSchedule = () => {
     if (locked) {
-      Alert.alert(
-        'Baseline Locked',
-        'Unlock the baseline before adjusting the schedule.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Unlock',
-            onPress: () => {
-              setLocked(false);
-              if (onDelayRisk) onDelayRisk(projectName);
-            },
-          },
-        ]
-      );
+      setLockedAdjustDialogVisible(true);
       return;
     }
 
@@ -87,36 +84,14 @@ export default function SchedulePlanScreen({
     }
   };
 
-  const handleLockBaseline = () => {
+  const handleConfirmLockToggle = () => {
+    setLockDialogVisible(false);
     if (locked) {
-      Alert.alert(
-        'Unlock Baseline Plan',
-        `Allow further edits to ${projectName}'s baseline schedule?`,
-        [
-          { text: 'Keep Locked', style: 'cancel' },
-          {
-            text: 'Unlock',
-            onPress: () => setLocked(false),
-          },
-        ]
-      );
-      return;
+      setLocked(false);
+    } else {
+      setLocked(true);
+      Alert.alert('Locked', `${projectName} baseline plan is now locked.`);
     }
-
-    Alert.alert(
-      'Lock Baseline Plan',
-      'Are you sure you want to lock this baseline schedule?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Lock Plan',
-          onPress: () => {
-            setLocked(true);
-            Alert.alert('Locked', `${projectName} baseline plan is now locked.`);
-          },
-        },
-      ]
-    );
   };
 
   const handleTabSelection = (tab) => {
@@ -135,52 +110,40 @@ export default function SchedulePlanScreen({
     Boolean
   );
 
+  const recoveryMessage = lastRecovery
+    ? `Updated by AI Recovery (${lastRecovery.appliedCount || 1} action(s), ~${Number(
+        lastRecovery.recoveryDays || 0
+      ).toFixed(1)}d saved)`
+    : null;
+
+  const lockedMessage = locked
+    ? 'Baseline locked for variance tracking. Tap Lock/Unlock to modify.'
+    : null;
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       {/* HEADER */}
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={onBack || onDashboard}>
-          <Ionicons name="chevron-back" size={24} color="#171B20" />
-        </TouchableOpacity>
-        <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle}>AI Schedule & Manpower</Text>
-          <Text style={styles.headerSub} numberOfLines={1}>
-            {metaParts.join(' · ')}
-          </Text>
-        </View>
-        <View style={styles.headerRightSpacer} />
-      </View>
+      <ScreenHeader
+        title="AI Schedule & Manpower"
+        subtitle={metaParts.join(' · ')}
+        onBack={onBack || onDashboard}
+      />
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {lastRecovery && (
-          <View style={styles.recoveryBanner}>
-            <Ionicons name="checkmark-circle" size={18} color="#25865C" />
-            <Text style={styles.recoveryText}>
-              Updated by AI Recovery ({lastRecovery.appliedCount || 1} action(s), ~
-              {Number(lastRecovery.recoveryDays || 0).toFixed(1)}d saved)
-            </Text>
-          </View>
-        )}
-
-        {locked && (
-          <View style={styles.lockedBanner}>
-            <Ionicons name="lock-closed" size={16} color="#1E3A8A" />
-            <Text style={styles.lockedBannerText}>
-              Baseline locked for variance tracking. Tap Lock/Unlock to modify.
-            </Text>
-          </View>
-        )}
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <SyncBanner icon="checkmark-circle" message={recoveryMessage} />
+        <SyncBanner icon="lock-closed" message={lockedMessage} />
 
         {/* GANTT TIMELINE */}
         <View style={styles.card}>
-          <View style={styles.cardTopRow}>
-            <Text style={styles.cardTitle}>Baseline Schedule Plan</Text>
-            {onDelayRisk && (
-              <TouchableOpacity onPress={() => onDelayRisk(projectName)}>
-                <Text style={styles.linkText}>Delay Risk →</Text>
-              </TouchableOpacity>
-            )}
-          </View>
+          <SectionHeader
+            title="Baseline Schedule Plan"
+            actionLabel={onDelayRisk ? 'Delay Risk ->' : undefined}
+            onActionPress={onDelayRisk ? () => onDelayRisk(projectName) : undefined}
+            style={styles.cardHeaderSpacing}
+          />
 
           {BASE_STAGES.map((stage) => {
             const left =
@@ -211,7 +174,10 @@ export default function SchedulePlanScreen({
 
         {/* MANPOWER ESTIMATE */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Manpower Estimate (Current Stage)</Text>
+          <SectionHeader
+            title="Manpower Estimate (Current Stage)"
+            style={styles.cardHeaderSpacing}
+          />
           {manpower.map((m) => {
             const pct = Math.min(100, Math.round((m.current / m.required) * 100));
             const isShort = m.current < m.required;
@@ -230,17 +196,12 @@ export default function SchedulePlanScreen({
                     {m.current} / {m.required}
                   </Text>
                 </View>
-                <View style={styles.barTrack}>
-                  <View
-                    style={[
-                      styles.barFill,
-                      {
-                        width: `${pct}%`,
-                        backgroundColor: isShort ? '#D6A020' : '#2864DF',
-                      },
-                    ]}
-                  />
-                </View>
+                <ProgressBar
+                  progress={pct}
+                  color={isShort ? '#D6A020' : '#2864DF'}
+                  trackColor="#E4E6E9"
+                  height={8}
+                />
               </View>
             );
           })}
@@ -248,98 +209,59 @@ export default function SchedulePlanScreen({
 
         {/* ACTIONS */}
         <View style={styles.actionsRow}>
-          <TouchableOpacity style={styles.adjustBtn} onPress={handleAdjustSchedule}>
-            <Text style={styles.adjustText}>Adjust Schedule</Text>
-          </TouchableOpacity>
+          <PrimaryButton
+            title="Adjust Schedule"
+            variant="outline"
+            onPress={handleAdjustSchedule}
+            style={styles.adjustBtn}
+          />
 
-          <TouchableOpacity
+          <PrimaryButton
+            title={locked ? 'Baseline Locked' : 'Lock Baseline Plan'}
+            icon={locked ? 'lock-closed' : 'lock-open-outline'}
+            onPress={() => setLockDialogVisible(true)}
             style={[styles.lockBtn, locked && styles.lockBtnDone]}
-            onPress={handleLockBaseline}
-          >
-            <Ionicons
-              name={locked ? 'lock-closed' : 'lock-open-outline'}
-              size={16}
-              color="#FFFFFF"
-            />
-            <Text style={styles.lockText}>
-              {locked ? 'Baseline Locked' : 'Lock Baseline Plan'}
-            </Text>
-          </TouchableOpacity>
+          />
         </View>
       </ScrollView>
 
       {/* BOTTOM NAVIGATION */}
-      <View style={styles.bottomNavigation}>
-        {[
-          { name: 'Dashboard', icon: 'grid-outline', activeIcon: 'grid' },
-          { name: 'Schedule', icon: 'calendar-outline', activeIcon: 'calendar' },
-          { name: 'Quality', icon: 'shield-checkmark-outline', activeIcon: 'shield-checkmark' },
-          { name: 'Reports', icon: 'stats-chart-outline', activeIcon: 'stats-chart' },
-          { name: 'Profile', icon: 'person-outline', activeIcon: 'person' },
-        ].map((item) => {
-          const active = item.name === 'Schedule';
-          return (
-            <TouchableOpacity
-              key={item.name}
-              style={styles.navItem}
-              onPress={() => handleTabSelection(item.name)}
-            >
-              <Ionicons
-                name={active ? item.activeIcon : item.icon}
-                size={23}
-                color={active ? '#2864DF' : '#68717A'}
-              />
-              <Text style={[styles.navText, active && styles.activeNavText]}>{item.name}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      <BottomNavBar activeTab="Schedule" onTabPress={handleTabSelection} />
+
+      <ConfirmDialog
+        visible={lockDialogVisible}
+        title={locked ? 'Unlock Baseline Plan' : 'Lock Baseline Plan'}
+        message={
+          locked
+            ? `Allow further edits to ${projectName}'s baseline schedule?`
+            : 'Are you sure you want to lock this baseline schedule?'
+        }
+        confirmText={locked ? 'Unlock' : 'Lock Plan'}
+        cancelText={locked ? 'Keep Locked' : 'Cancel'}
+        onCancel={() => setLockDialogVisible(false)}
+        onConfirm={handleConfirmLockToggle}
+      />
+
+      <ConfirmDialog
+        visible={lockedAdjustDialogVisible}
+        title="Baseline Locked"
+        message="Unlock the baseline before adjusting the schedule."
+        confirmText="Unlock"
+        cancelText="Cancel"
+        onCancel={() => setLockedAdjustDialogVisible(false)}
+        onConfirm={() => {
+          setLockedAdjustDialogVisible(false);
+          setLocked(false);
+          if (onDelayRisk) onDelayRisk(projectName);
+        }}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#F8FAFC' },
-  header: {
-    height: 64,
-    paddingHorizontal: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E8EB',
-  },
-  backBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  headerCenter: { flex: 1, alignItems: 'center', paddingHorizontal: 6 },
-  headerTitle: { fontSize: 17, fontWeight: '700', color: '#171B20' },
-  headerSub: { fontSize: 12, color: '#626A73', marginTop: 1 },
-  headerRightSpacer: { width: 32 },
   scrollContent: { padding: 16, paddingBottom: 24 },
-  recoveryBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#F0FAF4',
-    borderWidth: 1,
-    borderColor: '#B9DDC8',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 12,
-  },
-  recoveryText: { flex: 1, fontSize: 12, fontWeight: '600', color: '#25865C' },
-  lockedBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#EEF4FF',
-    borderWidth: 1,
-    borderColor: '#C7DAFF',
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 12,
-  },
-  lockedBannerText: { flex: 1, fontSize: 12, fontWeight: '600', color: '#1E3A8A' },
   card: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
@@ -348,14 +270,7 @@ const styles = StyleSheet.create({
     padding: 15,
     marginBottom: 14,
   },
-  cardTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: '#171B20' },
-  linkText: { fontSize: 12, fontWeight: '700', color: '#2864DF' },
+  cardHeaderSpacing: { marginBottom: 12 },
   stageRow: { marginBottom: 12 },
   stageMeta: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
   stageName: { fontSize: 13, fontWeight: '600', color: '#171B20' },
@@ -367,48 +282,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: 5,
   },
   manpowerLeft: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   manpowerName: { fontSize: 13, fontWeight: '600', color: '#171B20' },
   manpowerCount: { fontSize: 12, fontWeight: '700', color: '#303840' },
   manpowerShort: { color: '#A77A17' },
-  barTrack: { height: 8, backgroundColor: '#E4E6E9', borderRadius: 999, overflow: 'hidden' },
-  barFill: { height: '100%', borderRadius: 999 },
   actionsRow: { flexDirection: 'row', gap: 10 },
-  adjustBtn: {
-    flex: 1,
-    height: 48,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#C9CDD1',
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  adjustText: { fontSize: 14, fontWeight: '600', color: '#171B20' },
-  lockBtn: {
-    flex: 1.3,
-    height: 48,
-    borderRadius: 10,
-    backgroundColor: '#2864DF',
-    flexDirection: 'row',
-    gap: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  adjustBtn: { flex: 1, height: 48, borderRadius: 10, paddingHorizontal: 10 },
+  lockBtn: { flex: 1.3, height: 48, borderRadius: 10, paddingHorizontal: 12 },
   lockBtnDone: { backgroundColor: '#36A875' },
-  lockText: { fontSize: 14, fontWeight: '700', color: '#FFFFFF' },
-  bottomNavigation: {
-    height: 68,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#E0E3E7',
-  },
-  navItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  navText: { fontSize: 11, color: '#68717A' },
-  activeNavText: { color: '#2864DF', fontWeight: '600' },
 });

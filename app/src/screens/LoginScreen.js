@@ -13,6 +13,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { ConfirmDialog, FormInput, PrimaryButton } from '../components';
 
+function formatDisplayName(rawEmail) {
+  const localPart = rawEmail.includes('@') ? rawEmail.split('@')[0] : rawEmail;
+  const cleaned = localPart
+    .replace(/[._-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!cleaned) return 'Measthri User';
+  return cleaned.replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
 export default function LoginScreen({ onLogin }) {
   const [role, setRole] = useState('Site Engineer');
   const [email, setEmail] = useState('');
@@ -43,16 +54,23 @@ export default function LoginScreen({ onLogin }) {
 
     if (!valid) return;
 
-    const derivedName = cleanEmail.includes('@')
-      ? cleanEmail.split('@')[0].replace(/[._-]+/g, ' ')
-      : cleanEmail;
+    const normalizedRole =
+      role === 'Project Manager' ? 'Project Manager' : 'Site Engineer';
+    const isArjun = cleanEmail.toLowerCase().startsWith('arjun');
+    const session = {
+      role: normalizedRole,
+      email: cleanEmail.toLowerCase(),
+      name: isArjun ? 'Arjun Menon' : formatDisplayName(cleanEmail),
+      employeeId: 'EMP-2048',
+      loggedInAt: new Date().toISOString(),
+    };
 
-    if (onLogin) {
-      onLogin({
-        role,
-        email: cleanEmail,
-        name: derivedName,
-      });
+    console.log('[LOGIN] submit', session.email, session.role);
+
+    if (typeof onLogin === 'function') {
+      onLogin(session);
+    } else {
+      console.warn('[LOGIN] onLogin prop is missing');
     }
   };
 

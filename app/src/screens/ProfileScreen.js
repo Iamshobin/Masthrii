@@ -1,317 +1,433 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
+  ActivityIndicator,
   Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import {
-  AvatarBadge,
-  BottomNavBar,
-  ConfirmDialog,
-  KpiCard,
-  ScreenHeader,
-  SectionHeader,
-  StatusBadge,
-} from '../components';
+import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useMeasthriPersistence } from '../storage/useMeasthriPersistence';
 
-export default function ProfileScreen({
-  user,
-  project,
-  stats,
-  onBack,
-  onDashboard,
-  onLogout,
-  onTabPress,
-}) {
-  const [offlineSyncEnabled, setOfflineSyncEnabled] = useState(true);
-  const [logoutDialogVisible, setLogoutDialogVisible] = useState(false);
+const LAST_SYNCED_KEY = '@measthri/last_synced_at_v1';
 
-  const email = user?.email || 'arjun@measthri.com';
-  const role = user?.role || 'Project Manager';
-  const displayName =
-    user?.name ||
-    (email.toLowerCase().startsWith('arjun')
-      ? 'Arjun Menon'
-      : email
-          .split('@')[0]
-          .replace(/[._-]+/g, ' ')
-          .replace(/\b\w/g, (c) => c.toUpperCase()));
-  const employeeId = user?.employeeId || 'EMP-2048';
-  const activeSites = stats?.activeSites ?? 3;
-  const inspectionsCount = stats?.inspections ?? 12;
-  const efficiencyPct = stats?.efficiency ?? 94;
-  const projectName = project?.projectName || 'Riverside Apartments';
+function formatLastSynced(isoString) {
+  if (!isoString) return 'Never';
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return 'Never';
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
 
-  const handleRowPress = (key) => {
-    if (key === 'account') {
-      Alert.alert(
-        'Account Details',
-        `Name: ${displayName}\nRole: ${role}\nEmail: ${email}\nID: ${employeeId}`
+export default function ProfileScreen({ onLogout }) {
+  const { hydrated, state, pendingQueue, updateState, flushQueueWith } =
+    useMeasthriPersistence();
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncFeedback, setSyncFeedback] = useState(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
+
+  const prevPendingCountRef = useRef(0);
+  const manualSyncRef = useRef(false);
+
+  const pendingSyncCount = pendingQueue.length;
+  const offlineSyncEnabled = Boolean(state.offlineSyncEnabled);
+
+  useEffect(() => {
+    AsyncStorage.getItem(LAST_SYNCED_KEY)
+      .then((saved) => {
+        if (saved) setLastSyncedAt(saved);
+      })
+      .catch(() => {});
+  }, []);
+
+  const recordSyncSuccess = async (message) => {
+    const nowIso = new Date().toISOString();
+    setLastSyncedAt(nowIso);
+    AsyncStorage.setItem(LAST_SYNCED_KEY, nowIso).catch(() => {});
+    if (message) {
+      setSyncFeedback({ type: 'success', text: message });
+    }
+  };
+
+  // Detect automatic AppState foreground flushes when the queue drains to 0
+  useEffect(() => {
+    if (!hydrated) return;
+
+    const prevCount = prevPendingCountRef.current;
+    prevPendingCountRef.current = pendingSyncCount;
+
+    if (
+      prevCount > 0 &&
+      pendingSyncCount === 0 &&
+      offlineSyncEnabled &&
+      !manualSyncRef.current
+    ) {
+      recordSyncSuccess(
+        `Auto-synced ${prevCount} queued ${prevCount === 1 ? 'item' : 'items'} on return.`
       );
-    } else if (key === 'projects') {
-      Alert.alert(
-        'Assigned Projects',
-        `Active focus: ${projectName}\nTotal assigned sites: ${activeSites}`
-      );
-    } else if (key === 'notifications') {
-      Alert.alert(
-        'Notification Preferences',
-        'Delay alerts, quality flags, and daily log reminders are active.'
-      );
-    } else if (key === 'sync') {
-      setOfflineSyncEnabled((prev) => {
-        const next = !prev;
-        Alert.alert(
-          'Offline Sync Settings',
-          next
-            ? 'Offline Sync Enabled. Site logs and photos will queue locally.'
-            : 'Offline Sync Disabled.'
-        );
-        return next;
+    }
+  }, [hydrated, pendingSyncCount, offlineSyncEnabled]);
+
+  const handleToggleOfflineSync = async (value) => {
+    setSyncFeedback(null);
+    await updateState({ offlineSyncEnabled: value });
+  };
+
+  const handleSyncNow = async () => {
+    if (isSyncing) return;
+
+    if (!offlineSyncEnabled) {
+      setSyncFeedback({
+        type: 'error',
+        text: 'Enable Offline Sync first to push queued changes.',
       });
-    } else if (key === 'help') {
-      Alert.alert(
-        'Help & Support',
-        'Contact Measthri Site Ops or your administrator for access and calibration support.'
-      );
+      return;
     }
+
+    if (pendingSyncCount === 0) {
+      setSyncFeedback({
+        type: 'info',
+        text: 'Everything is already up to date.',
+      });
+      return;
+    }
+
+    setIsSyncing(true);
+    setSyncFeedback(null);
+    manualSyncRef.current = true;
+
+    const result = await flushQueueWith();
+
+    manualSyncRef.current = false;
+    setIsSyncing(false);
+
+    if (result.error) {
+      setSyncFeedback({
+        type: 'error',
+        text: `Sync failed: ${result.error.message || 'Check server connection'}`,
+      });
+      return;
+    }
+
+    if (result.skipped) {
+      setSyncFeedback({
+        type: 'info',
+        text: 'Sync already in progress.',
+      });
+      return;
+    }
+
+    await recordSyncSuccess(
+      `Synced ${result.count} queued ${result.count === 1 ? 'item' : 'items'} to Measthri API.`
+    );
   };
 
-  const handleTabSelection = (tab) => {
-    if (tab === 'Profile') return;
-    if (onTabPress) onTabPress(tab);
-    else if (tab === 'Dashboard' && (onDashboard || onBack)) {
-      (onDashboard || onBack)();
-    }
+  const handleLogout = () => {
+    Alert.alert('Log Out', 'Are you sure you want to log out of Measthri?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Log Out',
+        style: 'destructive',
+        onPress: () => onLogout?.(),
+      },
+    ]);
   };
+
+  if (!hydrated) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.loadingWrap}>
+          <ActivityIndicator size="large" color="#2563EB" />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      {/* HEADER */}
-      <ScreenHeader
-        title="Profile"
-        onBack={onBack || onDashboard}
-        rightIcon="notifications-outline"
-        onRightPress={() =>
-          Alert.alert('Notifications', `No new alerts for ${projectName}.`)
-        }
-      />
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView contentContainerStyle={styles.container}>
+        <Text style={styles.headerTitle}>Profile & Sync</Text>
 
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* PROFILE CARD */}
-        <View style={styles.profileCard}>
-          <AvatarBadge
-            name={displayName}
-            size={64}
-            backgroundColor="#1E3A5F"
-          />
-          <View style={styles.profileMeta}>
-            <Text style={styles.nameText}>{displayName}</Text>
-            <View style={styles.rolePillWrap}>
-              <StatusBadge
-                status={role}
-                color="#2563EB"
-                background="#DCE8FF"
-              />
-            </View>
-            <Text style={styles.subMeta} numberOfLines={1}>
-              {email}  •  ID: {employeeId}
+        {/* KPI Cards */}
+        <View style={styles.kpiRow}>
+          <View style={styles.kpiCard}>
+            <Ionicons name="folder-open-outline" size={22} color="#2563EB" />
+            <Text style={styles.kpiValue}>{state.activeProjectsCount ?? 3}</Text>
+            <Text style={styles.kpiLabel}>Active Sites</Text>
+          </View>
+
+          <View style={styles.kpiCard}>
+            <Ionicons
+              name={pendingSyncCount > 0 ? 'cloud-upload-outline' : 'cloud-done-outline'}
+              size={22}
+              color={pendingSyncCount > 0 ? '#D97706' : '#16A34A'}
+            />
+            <Text
+              style={[
+                styles.kpiValue,
+                pendingSyncCount > 0 && { color: '#D97706' },
+              ]}
+            >
+              {pendingSyncCount}
             </Text>
+            <Text style={styles.kpiLabel}>Pending Sync</Text>
           </View>
         </View>
 
-        {/* KPI ROW */}
-        <View style={styles.kpiRow}>
-          <KpiCard
-            value={activeSites}
-            label="Active Sites"
-            icon="business-outline"
-            tone="blue"
-          />
-          <KpiCard
-            value={inspectionsCount}
-            label="Inspections"
-            icon="clipboard-checkmark-outline"
-            tone="green"
-          />
-          <KpiCard
-            value={`${efficiencyPct}%`}
-            label="Efficiency"
-            icon="trending-up"
-            tone="yellow"
-          />
+        {/* Offline Sync Controls */}
+        <View style={styles.card}>
+          <View style={styles.rowBetween}>
+            <View style={styles.flex1}>
+              <Text style={styles.cardTitle}>Offline Sync</Text>
+              <Text style={styles.cardSubtitle}>
+                Queue logs and inspections locally until connected
+              </Text>
+            </View>
+            <Switch
+              value={offlineSyncEnabled}
+              onValueChange={handleToggleOfflineSync}
+              trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
+              thumbColor={offlineSyncEnabled ? '#2563EB' : '#F8FAFC'}
+            />
+          </View>
+
+          <View style={styles.lastSyncedRow}>
+            <Ionicons name="time-outline" size={15} color="#64748B" />
+            <Text style={styles.lastSyncedText}>
+              Last synced: {formatLastSynced(lastSyncedAt)}
+            </Text>
+          </View>
+
+          <View style={styles.divider} />
+
+          <Pressable
+            onPress={handleSyncNow}
+            disabled={isSyncing}
+            style={({ pressed }) => [
+              styles.syncButton,
+              isSyncing && styles.syncButtonDisabled,
+              pressed && !isSyncing && styles.buttonPressed,
+            ]}
+          >
+            {isSyncing ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Ionicons name="sync-outline" size={18} color="#FFFFFF" />
+            )}
+            <Text style={styles.syncButtonText}>
+              {isSyncing
+                ? 'Syncing...'
+                : pendingSyncCount > 0
+                  ? `Sync Now (${pendingSyncCount})`
+                  : 'Sync Now'}
+            </Text>
+          </Pressable>
+
+          {syncFeedback && (
+            <View
+              style={[
+                styles.feedbackBox,
+                syncFeedback.type === 'success' && styles.feedbackSuccess,
+                syncFeedback.type === 'error' && styles.feedbackError,
+                syncFeedback.type === 'info' && styles.feedbackInfo,
+              ]}
+            >
+              <Ionicons
+                name={
+                  syncFeedback.type === 'success'
+                    ? 'checkmark-circle'
+                    : syncFeedback.type === 'error'
+                      ? 'alert-circle'
+                      : 'information-circle'
+                }
+                size={18}
+                color={
+                  syncFeedback.type === 'success'
+                    ? '#15803D'
+                    : syncFeedback.type === 'error'
+                      ? '#B91C1C'
+                      : '#1D4ED8'
+                }
+              />
+              <Text
+                style={[
+                  styles.feedbackText,
+                  syncFeedback.type === 'success' && { color: '#15803D' },
+                  syncFeedback.type === 'error' && { color: '#B91C1C' },
+                  syncFeedback.type === 'info' && { color: '#1D4ED8' },
+                ]}
+              >
+                {syncFeedback.text}
+              </Text>
+            </View>
+          )}
         </View>
 
-        {/* ACCOUNT & PREFERENCES */}
-        <SectionHeader
-          title="Account & Preferences"
-          style={styles.sectionSpacing}
-        />
-        <View style={styles.menuCard}>
-          <TouchableOpacity
-            style={styles.menuRow}
-            onPress={() => handleRowPress('account')}
-            activeOpacity={0.75}
-          >
-            <View style={styles.menuLeft}>
-              <Ionicons name="person-outline" size={20} color="#334155" />
-              <Text style={styles.menuLabel}>Account Details</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.menuRow, styles.menuBorder]}
-            onPress={() => handleRowPress('projects')}
-            activeOpacity={0.75}
-          >
-            <View style={styles.menuLeft}>
-              <MaterialCommunityIcons
-                name="office-building-outline"
-                size={20}
-                color="#334155"
-              />
-              <Text style={styles.menuLabel}>Assigned Projects</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.menuRow, styles.menuBorder]}
-            onPress={() => handleRowPress('notifications')}
-            activeOpacity={0.75}
-          >
-            <View style={styles.menuLeft}>
-              <Ionicons name="notifications-outline" size={20} color="#334155" />
-              <Text style={styles.menuLabel}>Notification Preferences</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.menuRow, styles.menuBorder]}
-            onPress={() => handleRowPress('sync')}
-            activeOpacity={0.75}
-          >
-            <View style={styles.menuLeft}>
-              <MaterialCommunityIcons
-                name="cloud-download-outline"
-                size={20}
-                color="#334155"
-              />
-              <Text style={styles.menuLabel}>Offline Sync Settings</Text>
-            </View>
-            <View style={styles.menuRight}>
-              <StatusBadge
-                status={offlineSyncEnabled ? 'Enabled' : 'Off'}
-                color={offlineSyncEnabled ? '#334155' : '#64748B'}
-                background={offlineSyncEnabled ? '#E2E8F0' : '#F1F5F9'}
-              />
-              <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.menuRow, styles.menuBorder]}
-            onPress={() => handleRowPress('help')}
-            activeOpacity={0.75}
-          >
-            <View style={styles.menuLeft}>
-              <Ionicons name="help-circle-outline" size={20} color="#334155" />
-              <Text style={styles.menuLabel}>Help & Support</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color="#94A3B8" />
-          </TouchableOpacity>
-        </View>
-
-        {/* LOG OUT */}
-        <TouchableOpacity
-          style={styles.logoutCard}
-          onPress={() => setLogoutDialogVisible(true)}
-          activeOpacity={0.85}
+        {/* High-contrast Log Out */}
+        <Pressable
+          onPress={handleLogout}
+          style={({ pressed }) => [
+            styles.logoutButton,
+            pressed && styles.buttonPressed,
+          ]}
         >
-          <Ionicons name="log-out-outline" size={20} color="#DC2626" />
-          <Text style={styles.logoutText}>Log Out</Text>
-        </TouchableOpacity>
+          <Ionicons name="log-out-outline" size={18} color="#FFFFFF" />
+          <Text style={styles.logoutButtonText}>Log Out</Text>
+        </Pressable>
       </ScrollView>
-
-      {/* BOTTOM NAVIGATION */}
-      <BottomNavBar activeTab="Profile" onTabPress={handleTabSelection} />
-
-      <ConfirmDialog
-        visible={logoutDialogVisible}
-        title="Log Out"
-        message="Are you sure you want to sign out of Measthri?"
-        confirmText="Log Out"
-        cancelText="Cancel"
-        destructive
-        onCancel={() => setLogoutDialogVisible(false)}
-        onConfirm={() => {
-          setLogoutDialogVisible(false);
-          onLogout?.();
-        }}
-      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#FFFFFF' },
-  content: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 28 },
-  profileCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  safeArea: {
+    flex: 1,
     backgroundColor: '#F8FAFC',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    borderRadius: 16,
-    padding: 16,
-    gap: 14,
-    marginBottom: 14,
   },
-  profileMeta: { flex: 1 },
-  nameText: { fontSize: 19, fontWeight: '700', color: '#0F172A' },
-  rolePillWrap: { alignSelf: 'flex-start', marginTop: 5, marginBottom: 6 },
-  subMeta: { fontSize: 12, color: '#475569' },
-  kpiRow: { flexDirection: 'row', gap: 10, marginBottom: 20 },
-  sectionSpacing: { marginBottom: 10 },
-  menuCard: {
+  loadingWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  container: {
+    padding: 20,
+    gap: 16,
+  },
+  headerTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginBottom: 4,
+  },
+  kpiRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  kpiCard: {
+    flex: 1,
     backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    borderRadius: 16,
-    overflow: 'hidden',
-    marginBottom: 16,
+    alignItems: 'flex-start',
+    gap: 6,
   },
-  menuRow: {
-    minHeight: 54,
-    paddingHorizontal: 15,
+  kpiValue: {
+    fontSize: 26,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  kpiLabel: {
+    fontSize: 13,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  rowBetween: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
   },
-  menuBorder: { borderTopWidth: 1, borderTopColor: '#F1F5F9' },
-  menuLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
-  menuLabel: { fontSize: 15, fontWeight: '500', color: '#0F172A' },
-  menuRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  logoutCard: {
-    height: 54,
-    backgroundColor: '#FEE2E2',
-    borderWidth: 1,
-    borderColor: '#FCA5A5',
-    borderRadius: 14,
+  flex1: {
+    flex: 1,
+  },
+  cardTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  cardSubtitle: {
+    fontSize: 13,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  lastSyncedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 12,
+  },
+  lastSyncedText: {
+    fontSize: 12,
+    color: '#64748B',
+    fontWeight: '500',
+  },
+  divider: {
+    height: 1,
+    backgroundColor: '#E2E8F0',
+    marginVertical: 14,
+  },
+  syncButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    backgroundColor: '#2563EB',
+    paddingVertical: 12,
+    borderRadius: 10,
   },
-  logoutText: { fontSize: 15, fontWeight: '700', color: '#DC2626' },
+  syncButtonDisabled: {
+    opacity: 0.7,
+  },
+  syncButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  feedbackBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 12,
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  feedbackSuccess: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#BBF7D0',
+  },
+  feedbackError: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FECACA',
+  },
+  feedbackInfo: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+  },
+  feedbackText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  logoutButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#DC2626',
+    paddingVertical: 14,
+    borderRadius: 12,
+    marginTop: 8,
+  },
+  logoutButtonText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  buttonPressed: {
+    opacity: 0.85,
+  },
 });

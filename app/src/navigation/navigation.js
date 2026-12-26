@@ -1,4 +1,8 @@
 import React, { useState } from 'react';
+import { View, ActivityIndicator } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import { useMeasthriPersistence } from '../storage/useMeasthriPersistence';
 
 import LoginScreen from '../screens/LoginScreen';
 import DashboardScreen from '../screens/DashboardScreen';
@@ -23,21 +27,49 @@ const DEFAULT_PROJECT = {
 };
 
 export default function AppNavigation() {
-  const [user, setUser] = useState(null);
-  const [screen, setScreen] = useState('Dashboard');
-  const [activeProject, setActiveProject] = useState(DEFAULT_PROJECT);
-  const [latestPhotoUri, setLatestPhotoUri] = useState(null);
-  const [lastRecovery, setLastRecovery] = useState(null);
-  const [flaggedIssues, setFlaggedIssues] = useState([]);
-  const [dailyLogs, setDailyLogs] = useState([]);
+  const { hydrated, state, pendingQueue, updateState, queueOfflineAction } =
+    useMeasthriPersistence();
 
-  const handleLogin = (session) => {
-    setUser(session);
+  const [screen, setScreen] = useState('Dashboard');
+  const [latestPhotoUri, setLatestPhotoUri] = useState(null);
+
+  const user = state?.user || null;
+  const activeProject = state?.activeProject || DEFAULT_PROJECT;
+  const lastRecovery = state?.lastRecovery || null;
+  const flaggedIssues = Array.isArray(state?.flaggedIssues)
+    ? state.flaggedIssues
+    : [];
+  const dailyLogs = Array.isArray(state?.dailyLogs) ? state.dailyLogs : [];
+
+  const setActiveProject = (updater) => {
+    updateState((prev) => {
+      const base = prev || {};
+      const current = base.activeProject || DEFAULT_PROJECT;
+      const nextProject =
+        typeof updater === 'function' ? updater(current) : updater;
+      return { ...base, activeProject: nextProject };
+    });
+  };
+
+  const handleLogin = async (session) => {
+    const normalized =
+      session && typeof session === 'object'
+        ? session
+        : {
+            email: 'arjun@measthri.com',
+            role: 'Project Manager',
+            name: 'Arjun Menon',
+          };
+
+    await updateState({ user: normalized });
+
+    const check = await AsyncStorage.getItem('@measthri/state_v1');
+    console.log('Saved state after login:', check);
     setScreen('Dashboard');
   };
 
-  const handleLogout = () => {
-    setUser(null);
+  const handleLogout = async () => {
+    await updateState({ user: null });
     setScreen('Dashboard');
     setLatestPhotoUri(null);
   };
@@ -71,9 +103,11 @@ export default function AppNavigation() {
 
       if (routeName === 'CreateProject') setScreen('CreateProject');
       else if (routeName === 'Dashboard') setScreen('Dashboard');
-      else if (routeName === 'Schedule' || routeName === 'SchedulePlan') setScreen('Schedule');
+      else if (routeName === 'Schedule' || routeName === 'SchedulePlan')
+        setScreen('Schedule');
       else if (routeName === 'DailyProgress') setScreen('DailyProgress');
-      else if (routeName === 'Quality' || routeName === 'QualityCheck') setScreen('Quality');
+      else if (routeName === 'Quality' || routeName === 'QualityCheck')
+        setScreen('Quality');
       else if (routeName === 'DelayRisk') setScreen('DelayRisk');
       else if (routeName === 'Reports') setScreen('Reports');
       else if (routeName === 'Profile') setScreen('Profile');
@@ -89,6 +123,21 @@ export default function AppNavigation() {
     canGoBack: () => screen !== 'Dashboard',
   };
 
+  if (!hydrated) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: 'center',
+          alignItems: 'center',
+          backgroundColor: '#FFFFFF',
+        }}
+      >
+        <ActivityIndicator size="large" color="#2563EB" />
+      </View>
+    );
+  }
+
   if (!user) {
     return <LoginScreen onLogin={handleLogin} />;
   }
@@ -102,6 +151,7 @@ export default function AppNavigation() {
           navigation={navigationShim}
           flaggedCount={flaggedIssues.length}
           lastRecovery={lastRecovery}
+          pendingSyncCount={pendingQueue?.length || 0}
           onNewProject={openCreateProject}
           onCreateProject={openCreateProject}
           onOpenCreateProject={openCreateProject}
@@ -136,8 +186,7 @@ export default function AppNavigation() {
           navigation={navigationShim}
           onBack={() => setScreen('Dashboard')}
           onGeneratePlan={(projectData) => {
-            setActiveProject(projectData);
-            setLastRecovery(null);
+            updateState({ activeProject: projectData, lastRecovery: null });
             setScreen('Schedule');
           }}
         />
@@ -180,7 +229,15 @@ export default function AppNavigation() {
             setLatestPhotoUri(uri);
             setScreen('Quality');
           }}
-          onLogSubmitted={(log) => setDailyLogs((prev) => [log, ...prev])}
+          onLogSubmitted={(log) => {
+            updateState((prev) => ({
+              ...(prev || {}),
+              dailyLogs: [log, ...(prev?.dailyLogs || [])],
+            }));
+            if (state?.offlineSyncEnabled) {
+              queueOfflineAction('DAILY_LOG', log);
+            }
+          }}
           onTabPress={handleTabPress}
         />
       )}
@@ -191,7 +248,15 @@ export default function AppNavigation() {
           photoUri={latestPhotoUri}
           navigation={navigationShim}
           onBack={() => setScreen('DailyProgress')}
-          onFlagIssue={(issue) => setFlaggedIssues((prev) => [issue, ...prev])}
+          onFlagIssue={(issue) => {
+            updateState((prev) => ({
+              ...(prev || {}),
+              flaggedIssues: [issue, ...(prev?.flaggedIssues || [])],
+            }));
+            if (state?.offlineSyncEnabled) {
+              queueOfflineAction('QUALITY_FLAG', issue);
+            }
+          }}
           onTabPress={handleTabPress}
         />
       )}
@@ -202,7 +267,7 @@ export default function AppNavigation() {
           navigation={navigationShim}
           onBack={() => setScreen('Schedule')}
           onApplyRecommendations={(recovery) => {
-            setLastRecovery(recovery);
+            updateState({ lastRecovery: recovery });
             setScreen('Schedule');
           }}
           onTabPress={handleTabPress}
@@ -228,7 +293,10 @@ export default function AppNavigation() {
             activeSites: 3,
             inspections: 12 + flaggedIssues.length + dailyLogs.length,
             efficiency: lastRecovery
-              ? Math.min(99, 94 + Math.round((lastRecovery.recoveryDays || 0) * 0.4))
+              ? Math.min(
+                  99,
+                  94 + Math.round((lastRecovery.recoveryDays || 0) * 0.4)
+                )
               : 94,
           }}
           navigation={navigationShim}

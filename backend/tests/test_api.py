@@ -79,3 +79,25 @@ def test_photo_upload(client):
     ok = client.post(f"{API}/photos", headers=h,
                      files={"file": ("a.jpg", b"\xff\xd8\xff123")})
     assert client.get(ok.json()["photoUri"], headers=h).status_code == 200
+
+
+def test_database_rejects_bad_data(client):
+    from sqlalchemy.exc import IntegrityError
+
+    from app.db import DailyLog, SessionLocal
+
+    for project, progress in (("missing", 10), ("default-1", 150)):
+        with SessionLocal() as db, pytest.raises(IntegrityError):
+            db.add(DailyLog(id="bad", projectId=project, userId=1, summary="x",
+                            progressPercent=progress))
+            db.commit()
+
+
+def test_models_match_migrations(client):
+    from alembic.autogenerate import compare_metadata
+    from alembic.migration import MigrationContext
+
+    from app.db import Base, engine
+
+    with engine.connect() as connection:
+        assert compare_metadata(MigrationContext.configure(connection), Base.metadata) == []

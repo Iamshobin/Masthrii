@@ -1,11 +1,25 @@
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import inspect
+
 from app.core.security import hash_password
-from app.db import Base, Project, SessionLocal, User, engine
+from app.db import Project, SessionLocal, User, engine
+
+BACKEND = Path(__file__).resolve().parent.parent
 
 DEMO_PASSWORD = "measthri123"
 
 
 def init_db(demo: bool) -> None:
-    Base.metadata.create_all(engine)
+    tables = set(inspect(engine).get_table_names())
+    if "users" in tables and "alembic_version" not in tables:
+        raise RuntimeError("This database predates migrations. Back it up or delete it "
+                           "(backend/measthri.db), then start again.")
+    config = Config()
+    config.set_main_option("script_location", str(BACKEND / "migrations"))
+    command.upgrade(config, "head")
     with SessionLocal() as db:
         if not db.get(Project, "default-1"):
             db.add(Project(id="default-1", projectName="Riverside Apartments",

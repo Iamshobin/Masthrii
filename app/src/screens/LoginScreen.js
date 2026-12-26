@@ -11,18 +11,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { measthriApi } from '../api/measthriApi';
 import { ConfirmDialog, FormInput, PrimaryButton } from '../components';
-
-function formatDisplayName(rawEmail) {
-  const localPart = rawEmail.includes('@') ? rawEmail.split('@')[0] : rawEmail;
-  const cleaned = localPart
-    .replace(/[._-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  if (!cleaned) return 'Measthri User';
-  return cleaned.replace(/\b\w/g, (char) => char.toUpperCase());
-}
 
 export default function LoginScreen({ onLogin }) {
   const [role, setRole] = useState('Site Engineer');
@@ -33,7 +23,10 @@ export default function LoginScreen({ onLogin }) {
   const [passwordError, setPasswordError] = useState('');
   const [forgotDialogVisible, setForgotDialogVisible] = useState(false);
 
-  const handleLogin = () => {
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleLogin = async () => {
+    if (submitting) return;
     const cleanEmail = email.trim();
     const cleanPassword = password.trim();
 
@@ -54,23 +47,22 @@ export default function LoginScreen({ onLogin }) {
 
     if (!valid) return;
 
-    const normalizedRole =
-      role === 'Project Manager' ? 'Project Manager' : 'Site Engineer';
-    const isArjun = cleanEmail.toLowerCase().startsWith('arjun');
-    const session = {
-      role: normalizedRole,
-      email: cleanEmail.toLowerCase(),
-      name: isArjun ? 'Arjun Menon' : formatDisplayName(cleanEmail),
-      employeeId: 'EMP-2048',
-      loggedInAt: new Date().toISOString(),
-    };
-
-    console.log('[LOGIN] submit', session.email, session.role);
-
-    if (typeof onLogin === 'function') {
-      onLogin(session);
-    } else {
-      console.warn('[LOGIN] onLogin prop is missing');
+    setSubmitting(true);
+    try {
+      const { token, user } = await measthriApi.login({
+        email: cleanEmail,
+        password: cleanPassword,
+        role,
+      });
+      onLogin?.({ ...user, token, loggedInAt: new Date().toISOString() });
+    } catch (error) {
+      setPasswordError(
+        error.message.startsWith('API 401')
+          ? 'Incorrect email/employee ID or password.'
+          : `Cannot reach the server (${error.message}).`
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -199,6 +191,8 @@ export default function LoginScreen({ onLogin }) {
             <PrimaryButton
               title="LOG IN"
               onPress={handleLogin}
+              loading={submitting}
+              disabled={submitting}
               style={styles.loginButton}
             />
 

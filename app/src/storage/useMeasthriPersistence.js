@@ -1,7 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { measthriApi } from '../api/measthriApi';
+import { measthriApi, setAuth } from '../api/measthriApi';
 
 const STORAGE_STATE_KEY = '@measthri/state_v1';
 const STORAGE_QUEUE_KEY = '@measthri/queue_v1';
@@ -11,7 +19,19 @@ const DEFAULT_STATE = {
   activeProjectsCount: 3,
 };
 
-export function useMeasthriPersistence(syncFn = measthriApi.syncQueue) {
+const PersistenceContext = createContext(null);
+
+// One shared store, so every screen sees the same state and offline queue.
+export function PersistenceProvider({ children }) {
+  const value = usePersistenceStore(measthriApi.syncQueue);
+  return createElement(PersistenceContext.Provider, { value }, children);
+}
+
+export function useMeasthriPersistence() {
+  return useContext(PersistenceContext);
+}
+
+function usePersistenceStore(syncFn) {
   const [hydrated, setHydrated] = useState(false);
   const [state, setState] = useState(DEFAULT_STATE);
   const [pendingQueue, setPendingQueue] = useState([]);
@@ -55,7 +75,7 @@ export function useMeasthriPersistence(syncFn = measthriApi.syncQueue) {
 
   const updateState = useCallback(async (patch) => {
     setState((prev) => {
-      const next = { ...prev, ...patch };
+      const next = { ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) };
       AsyncStorage.setItem(STORAGE_STATE_KEY, JSON.stringify(next)).catch(() => {});
       return next;
     });
@@ -64,9 +84,9 @@ export function useMeasthriPersistence(syncFn = measthriApi.syncQueue) {
   const queueOfflineAction = useCallback(async (type, payload) => {
     const entry = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      type,
+      type: type.toUpperCase(),
       payload,
-      queuedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
     };
 
     setPendingQueue((prev) => {
@@ -96,10 +116,21 @@ export function useMeasthriPersistence(syncFn = measthriApi.syncQueue) {
 
       flushingRef.current = true;
       try {
-        await customSyncFn(currentQueue);
-        setPendingQueue([]);
-        await AsyncStorage.setItem(STORAGE_QUEUE_KEY, JSON.stringify([]));
-        return { count: currentQueue.length };
+        const result = await customSyncFn(currentQueue);
+        // Keep rejected items, and anything queued while this request was running.
+        const synced = new Set(result?.syncedIds || []);
+        setPendingQueue((prev) => {
+          const next = prev.filter((item) => !synced.has(item.id));
+          AsyncStorage.setItem(STORAGE_QUEUE_KEY, JSON.stringify(next)).catch(() => {});
+          return next;
+        });
+        const failed = result?.failed || [];
+        return {
+          count: synced.size,
+          error: failed.length
+            ? new Error(`${failed.length} item(s) rejected: ${failed[0].error}`)
+            : undefined,
+        };
       } catch (error) {
         return { count: 0, error };
       } finally {
@@ -132,6 +163,15 @@ export function useMeasthriPersistence(syncFn = measthriApi.syncQueue) {
       subscription.remove();
     };
   }, [hydrated, flushQueueWith]);
+
+  const token = state.user?.token;
+
+  // Set during render so the token is in place before any child or effect makes a request.
+  setAuth(token, () => updateState({ user: null }));
+
+  useEffect(() => {
+    if (hydrated && token && pendingQueue.length > 0) flushQueueWith();
+  }, [hydrated, token, pendingQueue.length, flushQueueWith]);
 
   return {
     hydrated,

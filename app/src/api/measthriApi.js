@@ -3,6 +3,14 @@ const API_BASE_URL =
 
 const DEFAULT_TIMEOUT_MS = 4000;
 
+let authToken = null;
+let onUnauthorized = null;
+
+export function setAuth(token, handleUnauthorized) {
+  authToken = token || null;
+  onUnauthorized = handleUnauthorized || null;
+}
+
 async function fetchWithTimeout(url, options = {}, timeoutMs = DEFAULT_TIMEOUT_MS) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
@@ -28,16 +36,18 @@ async function request(path, options = {}) {
   const response = await fetchWithTimeout(
     `${API_BASE_URL}${path}`,
     {
+      ...fetchOptions,
       headers: {
         'Content-Type': 'application/json',
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         ...(headers || {}),
       },
-      ...fetchOptions,
     },
     timeoutMs
   );
 
   if (!response.ok) {
+    if (response.status === 401 && authToken) onUnauthorized?.();
     const text = await response.text().catch(() => '');
     throw new Error(`API ${response.status}: ${text || response.statusText}`);
   }

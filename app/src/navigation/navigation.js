@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { View, ActivityIndicator } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { View, ActivityIndicator, Alert } from 'react-native';
+import { measthriApi } from '../api/measthriApi';
 
 import { useMeasthriPersistence } from '../storage/useMeasthriPersistence';
 
@@ -33,7 +33,8 @@ export default function AppNavigation() {
   const [screen, setScreen] = useState('Dashboard');
   const [latestPhotoUri, setLatestPhotoUri] = useState(null);
 
-  const user = state?.user || null;
+  // Sessions saved before real login have no token and must sign in again.
+  const user = state?.user?.token ? state.user : null;
   const activeProject = state?.activeProject || DEFAULT_PROJECT;
   const lastRecovery = state?.lastRecovery || null;
   const flaggedIssues = Array.isArray(state?.flaggedIssues)
@@ -52,19 +53,8 @@ export default function AppNavigation() {
   };
 
   const handleLogin = async (session) => {
-    const normalized =
-      session && typeof session === 'object'
-        ? session
-        : {
-            email: 'arjun@measthri.com',
-            role: 'Project Manager',
-            name: 'Arjun Menon',
-          };
+    await updateState({ user: session });
 
-    await updateState({ user: normalized });
-
-    const check = await AsyncStorage.getItem('@measthri/state_v1');
-    console.log('Saved state after login:', check);
     setScreen('Dashboard');
   };
 
@@ -185,9 +175,14 @@ export default function AppNavigation() {
         <CreateProjectScreen
           navigation={navigationShim}
           onBack={() => setScreen('Dashboard')}
-          onGeneratePlan={(projectData) => {
-            updateState({ activeProject: projectData, lastRecovery: null });
-            setScreen('Schedule');
+          onGeneratePlan={async (projectData) => {
+            try {
+              const project = await measthriApi.createProject(projectData);
+              updateState({ activeProject: project, lastRecovery: null });
+              setScreen('Schedule');
+            } catch (error) {
+              Alert.alert('Project not saved', error.message);
+            }
           }}
         />
       )}
@@ -234,9 +229,8 @@ export default function AppNavigation() {
               ...(prev || {}),
               dailyLogs: [log, ...(prev?.dailyLogs || [])],
             }));
-            if (state?.offlineSyncEnabled) {
-              queueOfflineAction('DAILY_LOG', log);
-            }
+            // Queued first, then sent at once if sync is on and the server is reachable.
+            queueOfflineAction('DAILY_LOG', log);
           }}
           onTabPress={handleTabPress}
         />
@@ -253,9 +247,7 @@ export default function AppNavigation() {
               ...(prev || {}),
               flaggedIssues: [issue, ...(prev?.flaggedIssues || [])],
             }));
-            if (state?.offlineSyncEnabled) {
-              queueOfflineAction('QUALITY_FLAG', issue);
-            }
+            queueOfflineAction('QUALITY_FLAG', issue);
           }}
           onTabPress={handleTabPress}
         />
@@ -266,9 +258,14 @@ export default function AppNavigation() {
           projectName={activeProject?.projectName}
           navigation={navigationShim}
           onBack={() => setScreen('Schedule')}
-          onApplyRecommendations={(recovery) => {
-            updateState({ lastRecovery: recovery });
-            setScreen('Schedule');
+          onApplyRecommendations={async (recovery) => {
+            try {
+              await measthriApi.generateRecoveryPlan(recovery);
+              updateState({ lastRecovery: recovery });
+              setScreen('Schedule');
+            } catch (error) {
+              Alert.alert('Recovery plan not saved', error.message);
+            }
           }}
           onTabPress={handleTabPress}
         />

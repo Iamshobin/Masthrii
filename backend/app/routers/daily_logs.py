@@ -1,20 +1,21 @@
-from uuid import uuid4
 from fastapi import APIRouter
-from app.schemas.models import DailyLog, DailyLogCreate
-from app.store.memory_db import db
+
+from app.db import DailyLog
+from app.deps import DB, CurrentUser
+from app.schemas.models import DailyLogCreate, DailyLogOut
+from app.services import records
 
 router = APIRouter(prefix="/daily-logs", tags=["daily-logs"])
 
 
-@router.get("", response_model=list[DailyLog])
-def list_daily_logs(projectId: str | None = None) -> list[DailyLog]:
-    if not projectId:
-        return db.daily_logs
-    return [log for log in db.daily_logs if log.projectId == projectId]
+@router.get("", response_model=list[DailyLogOut])
+def list_daily_logs(db: DB, _: CurrentUser, projectId: str | None = None):
+    query = db.query(DailyLog)
+    if projectId:
+        query = query.filter_by(projectId=projectId)
+    return query.order_by(DailyLog.createdAt.desc()).all()
 
 
-@router.post("", response_model=DailyLog, status_code=201)
-def create_daily_log(payload: DailyLogCreate) -> DailyLog:
-    entry = DailyLog(id=f"log-{uuid4().hex[:8]}", **payload.model_dump())
-    db.daily_logs.insert(0, entry)
-    return entry
+@router.post("", response_model=DailyLogOut, status_code=201)
+def create_daily_log(payload: DailyLogCreate, db: DB, user: CurrentUser):
+    return records.create_log(db, user, payload)
